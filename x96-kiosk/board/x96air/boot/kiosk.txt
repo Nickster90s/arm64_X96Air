@@ -1,0 +1,11 @@
+# Kiosk settings. Edit this file on the SD card (FAT partition X96BOOT),
+# e.g. from Windows or a Mac. Plain KEY=value lines, no spaces around "=".
+
+# The page to show
+URL=https://example.lan/board/YOUR-TOKEN
+
+# Time server (TLS needs the right time; the box has no clock battery)
+NTP=pool.ntp.org
+
+# Extra options for cog, e.g. COG_ARGS="--platform-params=rotation=1"
+COG_ARGS=""

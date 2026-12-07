@@ -1,0 +1,11 @@
+# Buildroot itself (cloned separately, see CLAUDE.md) and build output
+/buildroot/
+/output/
+*.img
+*.img.xz
+# Local Claude Code settings
+.claude/settings.local.json
+# Private, never published (see CLAUDE.local.md)
+CLAUDE.local.md
+.claude/local/
+x96-kiosk/local/

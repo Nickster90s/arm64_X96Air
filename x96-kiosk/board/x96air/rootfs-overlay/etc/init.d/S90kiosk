@@ -1,0 +1,65 @@
+#!/bin/sh
+# Starts Cog (WPE WebKit) full screen on the HDMI output, straight on DRM/KMS.
+# Settings come from kiosk.txt on the SD card's FAT partition.
+
+BOOT_PART=/dev/disk/by-partuuid/58393641-01
+RUN=/tmp/kiosk
+
+load_config() {
+	URL=about:blank
+	NTP=pool.ntp.org
+	COG_ARGS=""
+	mkdir -p /boot
+	if ! mountpoint -q /boot; then
+		for d in $BOOT_PART /dev/mmcblk0p1 /dev/mmcblk1p1 /dev/mmcblk2p1; do
+			[ -b "$d" ] && mount -t vfat -o ro "$d" /boot 2>/dev/null && break
+		done
+	fi
+	if [ -f /boot/kiosk.txt ]; then
+		# Accept files saved on Windows (CRLF)
+		tr -d '\r' < /boot/kiosk.txt > $RUN/kiosk.conf
+		. $RUN/kiosk.conf
+	fi
+}
+
+set_clock() {
+	# No RTC battery: never start before the build date, then ask NTP.
+	build=$(cat /etc/build-time 2>/dev/null || echo 0)
+	[ "$(date +%s)" -lt "$build" ] && date -s "@$build" >/dev/null
+	timeout 10 ntpd -n -q -p "$NTP" >/dev/null 2>&1
+	ntpd -p "$NTP"
+}
+
+run_kiosk() {
+	export HOME=$RUN/home
+	export XDG_RUNTIME_DIR=$RUN/xdg
+	export XDG_CACHE_HOME=$RUN/home/.cache
+	export XDG_DATA_HOME=$RUN/home/.local/share
+	mkdir -p "$HOME" "$XDG_CACHE_HOME" "$XDG_DATA_HOME" "$XDG_RUNTIME_DIR"
+	chmod 700 "$XDG_RUNTIME_DIR"
+	while true; do
+		# shellcheck disable=SC2086
+		dbus-run-session -- cog -P drm $COG_ARGS "$URL" >>$RUN/cog.log 2>&1
+		sleep 2
+	done
+}
+
+case "$1" in
+start)
+	mkdir -p $RUN
+	load_config
+	( set_clock; run_kiosk ) </dev/null >/dev/null 2>&1 &
+	echo $! > /var/run/kiosk.pid
+	;;
+stop)
+	[ -f /var/run/kiosk.pid ] && kill "$(cat /var/run/kiosk.pid)" 2>/dev/null
+	killall cog 2>/dev/null
+	rm -f /var/run/kiosk.pid
+	;;
+restart)
+	"$0" stop; sleep 1; "$0" start
+	;;
+*)
+	echo "Usage: $0 {start|stop|restart}"; exit 1
+	;;
+esac
