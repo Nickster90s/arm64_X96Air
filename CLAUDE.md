@@ -126,6 +126,17 @@ on the board pads, 115200 baud, console `ttyAML0`.
 - SSH: root, key-only (dropbear). Host keys regenerate every boot (read-only root).
 - Temporary changes on a box: `mount -o remount,rw /`. Lasting changes go in this repo.
 
+## Planned (after the first hardware test)
+
+- **Audio over HDMI** for sound effects and notification sounds from the page (Web Audio
+  / `AudioContext`, `<audio>`). The kernel side is already in the X96 Air DTB (TDM-B →
+  tohdmitx → HDMI). Needed: `BR2_PACKAGE_WPEWEBKIT_MULTIMEDIA` (GStreamer + ALSA sink),
+  `alsa-utils` for testing (`speaker-test -D hw:0`). Verify `CONFIG_SND_MESON_G12A_TOHDMITX`
+  in the built kernel config.
+- Analog AV jack: not wired in the mainline X96 Air DTB. Would need a DTS patch
+  (enable `acodec` + `toacodec`, template: `meson-sm1-bananapi-m5.dts`); an amp/mute
+  GPIO may exist and is unknown. Low priority: HDMI audio is enough for now.
+
 ## Conventions
 
 - All project changes go into `x96-kiosk/`; **never modify files inside `buildroot/`**
