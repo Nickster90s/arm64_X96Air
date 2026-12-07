@@ -85,6 +85,12 @@ make -C buildroot O=$PWD/output > output/build.log 2>&1   # what Claude uses (ru
 ```
 
 - Run long builds with `run_in_background`, log to `output/build.log`; never poll in a loop.
+- **Memory limits parallelism.** The build machine has 12 threads but only 16 GB RAM.
+  WebKit and LLVM/Clang C++ units take 1–2 GB each, so `-j13` drove the machine into
+  heavy swapping. The defconfig sets `BR2_JLEVEL=6`; don't raise it. On a one-off,
+  override with `make ... BR2_JLEVEL=<n>`. If swap use climbs during a build: stop it
+  (SIGINT to the make process group) and resume with a lower `BR2_JLEVEL`; nothing is lost.
+- `tools/build-status.sh [--watch]` shows a live checklist of the build (✅/⏳/⬜ per package).
 - After changing only files under `board/x96air/boot/` or `post-image.sh`: just re-run `make` (post-image runs every time).
 - After changing `rootfs-overlay/` or `post-build.sh`: re-run `make` (target is re-assembled).
 - After changing the defconfig: `make ... x96air_kiosk_defconfig` again, then `make`.
