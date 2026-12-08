@@ -47,6 +47,7 @@ arm64/
 ├── output/               # O= build dir (gitignored); images in output/images/
 ├── x96-kiosk/            # BR2_EXTERNAL tree (name X96KIOSK) — all our work lives here
 │   ├── README.md         # user-facing: flashing, first boot, settings
+│   ├── external.mk       # per-package job limits for heavy C++ packages
 │   ├── configs/x96air_kiosk_defconfig
 │   └── board/x96air/
 │       ├── boot/         # files for the FAT boot partition (source form)
@@ -86,10 +87,15 @@ make -C buildroot O=$PWD/output > output/build.log 2>&1   # what Claude uses (ru
 
 - Run long builds with `run_in_background`, log to `output/build.log`; never poll in a loop.
 - **Memory limits parallelism.** The build machine has 12 threads but only 16 GB RAM.
-  WebKit and LLVM/Clang C++ units take 1–2 GB each, so `-j13` drove the machine into
-  heavy swapping. The defconfig sets `BR2_JLEVEL=6`; don't raise it. On a one-off,
-  override with `make ... BR2_JLEVEL=<n>`. If swap use climbs during a build: stop it
-  (SIGINT to the make process group) and resume with a lower `BR2_JLEVEL`; nothing is lost.
+  WebKit and LLVM/Clang C++ units take up to ~3 GB each: `-j13` swapped the machine to a
+  crawl and `-j6` still ran out of memory late in WebKit. So:
+  - `BR2_JLEVEL=8` (defconfig) for everything else;
+  - `X96_HEAVY_JOBS = 4` in `x96-kiosk/external.mk` for wpewebkit, host-llvm and host-clang
+    (appended as a native `-j` after `--`; ninja and make use the last `-j`).
+  Don't raise these. A new heavy C++ package gets added to `external.mk` the same way
+  (ninja backend: `<PKG>_BUILD_OPTS += -- -jN`; make backend: `<PKG>_MAKE_OPTS += -jN`).
+- If memory runs low during a build, Claude Code kills the background build: stop
+  (SIGINT to the make process group) and resume with `make ... BR2_JLEVEL=<n>`; nothing is lost.
 - `tools/build-status.sh [--watch]` shows a live checklist of the build (✅/⏳/⬜ per package).
 - After changing only files under `board/x96air/boot/` or `post-image.sh`: just re-run `make` (post-image runs every time).
 - After changing `rootfs-overlay/` or `post-build.sh`: re-run `make` (target is re-assembled).
@@ -111,7 +117,7 @@ The box keeps its **Android vendor U-Boot** on eMMC; we never touch the eMMC.
 2. **Every boot:** `s905_autoscript`
    - **Route A:** if `u-boot.ext` exists → load at `0x1000000`, `go` → mainline U-Boot
      (`sei610_defconfig`, also S905X3) → `extlinux/extlinux.conf`.
-   - **Route B (default):** read `uEnv.txt`, load `Image` @ `0x08000000` and `$FDT` @ `0x04000000`, `booti`.
+   - **Route B (default):** read `uEnv.txt` from SD (`mmc 0`), else USB (`usb 0-3`), load `Image` @ `0x08000000` and `$FDT` @ `0x04000000`, `booti`.
    - Mainline U-Boot ships as `u-boot.ext.off`; the user renames it to try Route A.
 3. Script files are compiled with `mkimage -T script` in `post-image.sh`;
    comment lines are stripped first (old vendor hush).

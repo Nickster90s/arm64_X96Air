@@ -18,7 +18,10 @@ make -C buildroot O=$PWD/output                                                 
 
 Result: `output/images/sdcard.img`.
 
-## Write the SD card
+## Write the SD card (or USB stick)
+
+The same image works on an SD card and a USB stick (≥ 1 GB). GUI alternative:
+GNOME Disks → ⋮ → *Restore Disk Image…*.
 
 ```sh
 lsblk                                    # find the card, e.g. /dev/sdX
@@ -36,7 +39,8 @@ The Android bootloader must first be told to look at the SD card:
 3. Plug in power, keep holding ~5–10 s until the logo changes, then release.
 4. The box runs `aml_autoscript`, saves its settings and reboots by itself.
 
-From then on it boots from SD when a card is in, otherwise Android.
+From then on it boots from SD (or else USB) when one is in, otherwise Android.
+If activation from a USB stick does nothing, activate once with an SD card.
 
 ## Settings (`kiosk.txt` on X96BOOT)
 

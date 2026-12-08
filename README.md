@@ -55,12 +55,17 @@ make -C buildroot O=$PWD/output
 
 The result is `output/images/sdcard.img`.
 
-### Write the SD card
+### Write the SD card or USB stick
+
+The same image works on an SD card and on a USB stick (≥ 1 GB).
 
 ```sh
-lsblk                       # find your card, e.g. /dev/sdX — double-check!
+lsblk                       # find your card/stick, e.g. /dev/sdX — double-check!
 sudo dd if=output/images/sdcard.img of=/dev/sdX bs=4M conv=fsync status=progress
 ```
+
+Or use a GUI: GNOME Disks → select the device → ⋮ → *Restore Disk Image…*,
+balenaEtcher, or Raspberry Pi Imager (*Use custom*). Don't copy the `.img` as a file.
 
 Open the `X96BOOT` partition and edit `kiosk.txt`:
 
@@ -82,13 +87,15 @@ The Android bootloader has to be told once to look at the SD card:
 3. Plug in the power, keep holding for ~5–10 s until the logo changes, then release.
 4. The box runs `aml_autoscript`, stores the new boot order and reboots by itself.
 
-After that the box boots from SD whenever a card is inserted.
+After that the box boots from SD or USB whenever one is inserted (SD first).
+Whether the vendor bootloader reads `aml_autoscript` from USB during activation
+differs per box; if it doesn't, activate once with an SD card.
 
 ## How it boots
 
 ```
 vendor U-Boot (eMMC, untouched)
-  └─ s905_autoscript (SD)
+  └─ s905_autoscript (SD, else USB)
        ├─ Route A: u-boot.ext present → mainline U-Boot → extlinux/extlinux.conf
        └─ Route B (default): uEnv.txt → booti Image + DTB
             └─ Linux 6.18 (root=PARTUUID=58393641-02, read-only)
