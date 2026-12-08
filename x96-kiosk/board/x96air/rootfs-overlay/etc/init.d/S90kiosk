@@ -8,8 +8,19 @@ RUN=/tmp/kiosk
 load_config() {
 	URL=about:blank
 	NTP=pool.ntp.org
+	# Highest video mode to use. A 4K TV prefers 3840x2160@30, which is
+	# sluggish and too heavy for the Mali-G31.
+	SCREEN=1920x1080@60
+	# gles: render through the GPU into our own buffer. The default
+	# 'modeset' renderer hands WebKit's buffers straight to the display,
+	# which the meson display engine rejects ("failed to create framebuffer").
+	RENDERER=gles
+	# CURSOR=1: run inside cage, which draws a mouse pointer. CURSOR=0: Cog
+	# straight on DRM (faster start, no pointer: no cursor plane on meson).
+	CURSOR=0
 	COG_ARGS=""
-	mkdir -p /boot
+	DEBUG=0
+	# /boot is created at build time (read-only root)
 	if ! mountpoint -q /boot; then
 		for d in $BOOT_PART /dev/mmcblk0p1 /dev/mmcblk1p1 /dev/mmcblk2p1; do
 			[ -b "$d" ] && mount -t vfat -o ro "$d" /boot 2>/dev/null && break
@@ -37,17 +48,58 @@ run_kiosk() {
 	export XDG_DATA_HOME=$RUN/home/.local/share
 	mkdir -p "$HOME" "$XDG_CACHE_HOME" "$XDG_DATA_HOME" "$XDG_RUNTIME_DIR"
 	chmod 700 "$XDG_RUNTIME_DIR"
+	[ -n "$SCREEN" ] && export COG_PLATFORM_DRM_MODE_MAX="$SCREEN"
+	# For the cage session script
+	export SCREEN URL COG_ARGS
+	# cage/wlroots: seat handled in-process; no cursor plane, draw it in software
+	export LIBSEAT_BACKEND=builtin WLR_NO_HARDWARE_CURSORS=1
 	while true; do
-		# shellcheck disable=SC2086
-		dbus-run-session -- cog -P drm $COG_ARGS "$URL" >>$RUN/cog.log 2>&1
+		if [ "$CURSOR" = 1 ]; then
+			# -d: no window decorations, -s: allow VT switching (Ctrl+Alt+F2)
+			dbus-run-session -- cage -d -s -- /usr/libexec/kiosk-cage-session \
+				>>$RUN/cog.log 2>&1
+		else
+			# shellcheck disable=SC2086
+			dbus-run-session -- cog -P drm --platform-params=renderer=$RENDERER \
+				$COG_ARGS "$URL" >>$RUN/cog.log 2>&1
+		fi
 		sleep 2
 	done
+}
+
+debug_dump() {
+	# DEBUG=1 in kiosk.txt: copy logs to the FAT partition (debug/) every
+	# 10 s for 5 minutes, so they can be read on a PC without network.
+	mount -o remount,rw /boot || return
+	mkdir -p /boot/debug
+	i=0
+	while [ $i -lt 30 ]; do
+		{
+			echo "== $(date) uptime: $(cat /proc/uptime)"
+			echo "== cmdline"; cat /proc/cmdline
+			echo "== ip addr"; ip addr
+			echo "== ip route"; ip route
+			echo "== resolv.conf"; cat /etc/resolv.conf
+			echo "== processes"; ps
+			echo "== /dev/dri"; ls -l /dev/dri
+			echo "== modules"; cat /proc/modules
+			echo "== kiosk.conf"; cat $RUN/kiosk.conf
+		} > /boot/debug/status.txt 2>&1
+		dmesg > /boot/debug/dmesg.txt 2>&1
+		cp /var/log/messages /boot/debug/messages.txt 2>/dev/null
+		cp $RUN/cog.log /boot/debug/cog.log 2>/dev/null
+		sync
+		sleep 10
+		i=$((i + 1))
+	done
+	mount -o remount,ro /boot
 }
 
 case "$1" in
 start)
 	mkdir -p $RUN
 	load_config
+	[ "$DEBUG" = 1 ] && ( debug_dump ) </dev/null >/dev/null 2>&1 &
 	( set_clock; run_kiosk ) </dev/null >/dev/null 2>&1 &
 	echo $! > /var/run/kiosk.pid
 	;;

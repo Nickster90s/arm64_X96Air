@@ -32,7 +32,9 @@ Goals, in order: boots reliably → boots fast → minimal → survives power cu
 Stack (Buildroot **2026.11**):
 - Kernel mainline **6.18.15**, arm64 defconfig, DTBs `amlogic/meson-sm1-x96-air` and `-gbit`
 - Mesa **26.2** with **Panfrost** (GPU), meson DRM for HDMI
-- **Cog 0.18 / WPE WebKit 2.50** on the **DRM platform** (`cog -P drm`): no X11, no Wayland compositor
+- **Cog 0.18 / WPE WebKit 2.50**, no X11. Two display paths (`CURSOR=` in `kiosk.txt`):
+  straight on DRM (`cog -P drm`, default) or inside **cage 0.3 / wlroots 0.20** (`cog -P wl`)
+  for a visible mouse pointer
 - BusyBox init, eudev, glibc (Bootlin external toolchain), dropbear (key-only SSH)
 - **Read-only root** (ext4). Writable state only in tmpfs (`/tmp`, `/run`)
 - Chromium was considered and rejected: heavier, slower to boot, not needed for the board page.
@@ -124,21 +126,48 @@ The box keeps its **Android vendor U-Boot** on eMMC; we never touch the eMMC.
 4. Root is found by `root=PARTUUID=58393641-02` (MBR disk signature from `genimage.cfg`).
    Keep the disk signature, `uEnv.txt`, `extlinux.conf` and `S90kiosk` in sync.
 
-Status: **not yet tested on hardware** (as of 2026-12-07). Unknowns: whether Route B
-works with this vendor U-Boot, whether the sei610 U-Boot works on the X96 Air,
-and which board variant (100M / gbit) each box is. Debugging needs a 3.3 V USB-UART
-on the board pads, 115200 baud, console `ttyAML0`.
+Status (2026-12-08): **works on hardware.** Tested on one X96 Air, gigabit variant,
+booting from a USB stick via Route B. Not tested: SD card, 100M variant, Route A.
+
+Lessons from the first hardware test (all fixed in the image):
+- The box is the **gbit variant** (RTL8211F): with the non-gbit DTB the internal PHY
+  never gets a carrier. Default DTB is now `-gbit`.
+- eudev renamed `eth0` to `enx<MAC>` → no DHCP. Fixed with `net.ifnames=0` +
+  `/etc/udev/rules.d/80-net-name-slot.rules -> /dev/null`.
+- `/boot` must exist in the rootfs (read-only root, mkdir fails at runtime).
+- Cog DRM `renderer=modeset` fails on meson ("failed to create framebuffer: Invalid
+  argument"); `renderer=gles` works.
+- A 4K TV prefers 3840x2160@30 → sluggish. `COG_PLATFORM_DRM_MODE_MAX` (DRM path) /
+  `wlr-randr` (cage path) cap it; `COG_PLATFORM_DRM_VIDEO_MODE` doesn't take `@60`.
+- WebKit needs `glib-networking` for HTTPS ("TLS support is not available") and
+  `xkeyboard-config` for keyboard input.
+- **No hardware cursor:** meson has no cursor plane, the overlay plane is YUV-only and
+  below the primary. Visible pointer only via cage (wlroots software cursor).
+- Performance: Mali-G31 MP1 (one shader core) runs at max clock while rendering 1080p;
+  interactive use feels sluggish, a static wall screen is fine. 720p halves GPU work.
 
 ## Runtime (on the box)
 
 - `S90kiosk`: mounts the FAT partition read-only at `/boot`, reads `kiosk.txt`
-  (CRLF tolerated), sets clock ≥ build time then NTP (TLS needs it, there is no RTC
-  battery), starts `dbus-run-session -- cog -P drm $COG_ARGS "$URL"` in a restart loop.
+  (CRLF tolerated; it is sourced as shell), sets clock ≥ build time then NTP (TLS needs
+  it, there is no RTC battery), then runs the browser in a restart loop:
+  - `CURSOR=0`: `cog -P drm --platform-params=renderer=gles`, `COG_PLATFORM_DRM_MODE_MAX=$SCREEN`
+  - `CURSOR=1`: `cage -d -s -- /usr/libexec/kiosk-cage-session` (sets the mode with
+    `wlr-randr`, then `cog -P wl`); `LIBSEAT_BACKEND=builtin`, `WLR_NO_HARDWARE_CURSORS=1`
+  - `DEBUG=1`: copies `cog.log`, `dmesg`, `/var/log/messages`, status to `/boot/debug/`
+    every 10 s for 5 min (remounts `/boot` rw for that).
 - Logs: `/tmp/kiosk/cog.log`. Restart: `/etc/init.d/S90kiosk restart`.
-- SSH: root, key-only (dropbear). Host keys regenerate every boot (read-only root).
+- SSH: root, key-only (dropbear). Host keys regenerate every boot (read-only root):
+  use `-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null`.
+- Inspect a running cage session: `XDG_RUNTIME_DIR=/tmp/kiosk/xdg WAYLAND_DISPLAY=wayland-0 wlr-randr`.
+- DRM state: `mount -t debugfs none /sys/kernel/debug; cat /sys/kernel/debug/dri/*/state`.
+- tty2 login (Ctrl+Alt+F2), root without password: test only, lock down before deployment.
 - Temporary changes on a box: `mount -o remount,rw /`. Lasting changes go in this repo.
+- Editing files on the user's stick: back up first (`cp -p f f.bak`), change only the
+  needed line, show the diff, `sync`, then `udisksctl unmount` + `power-off`. Never
+  delete files on it (rename instead), never `dd` to it (the user flashes).
 
-## Planned (after the first hardware test)
+## Planned
 
 - **Audio over HDMI** for sound effects and notification sounds from the page (Web Audio
   / `AudioContext`, `<audio>`). The kernel side is already in the X96 Air DTB (TDM-B →
@@ -148,6 +177,13 @@ on the board pads, 115200 baud, console `ttyAML0`.
 - Analog AV jack: not wired in the mainline X96 Air DTB. Would need a DTS patch
   (enable `acodec` + `toacodec`, template: `meson-sm1-bananapi-m5.dts`); an amp/mute
   GPIO may exist and is unknown. Low priority: HDMI audio is enough for now.
+- **Smaller image:** squashfs root (~300 → ~60 MB), drop the udev hwdb (18 MB), smaller
+  boot partition, own kernel config for SM1 only (kernel 39 → ~12 MB, modules 80 → ~5 MB,
+  faster boot). Do the low-risk steps first; test each on the box.
+- **Install to eMMC** (like Armbian's `install-aml.sh`): keep the vendor bootloader and
+  its env area, back up the whole eMMC first; `aml_autoscript` already tries
+  `emmc_autoscript`.
+- Root password / tty2 lockdown before deployment.
 
 ## Conventions
 

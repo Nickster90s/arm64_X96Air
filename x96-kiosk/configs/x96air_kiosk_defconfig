@@ -42,13 +42,25 @@ BR2_PACKAGE_MESA3D_GBM=y
 BR2_PACKAGE_MESA3D_OPENGL_EGL=y
 BR2_PACKAGE_MESA3D_OPENGL_ES=y
 
-# Browser: WPE WebKit + Cog straight on DRM/KMS (no compositor)
+# Browser: WPE WebKit + Cog. Two ways to show it (CURSOR= in kiosk.txt):
+# - straight on DRM/KMS (fastest, no compositor, but no mouse pointer:
+#   the meson display has no cursor plane)
+# - inside cage (wlroots kiosk compositor), which draws a software cursor
 BR2_PACKAGE_WPEWEBKIT=y
 BR2_PACKAGE_COG=y
-# BR2_PACKAGE_COG_PLATFORM_FDO is not set
+BR2_PACKAGE_COG_PLATFORM_FDO=y
+# Cog's Wayland platform needs cairo, but Buildroot does not select it
+BR2_PACKAGE_CAIRO=y
 BR2_PACKAGE_COG_PLATFORM_DRM=y
+BR2_PACKAGE_CAGE=y
+BR2_PACKAGE_WLR_RANDR=y
 BR2_PACKAGE_DEJAVU=y
 BR2_PACKAGE_CA_CERTIFICATES=y
+# TLS backend for GLib/libsoup: without it WebKit reports
+# "TLS support is not available" and no https:// page loads
+BR2_PACKAGE_GLIB_NETWORKING=y
+# Keyboard layouts for libxkbcommon: without them Cog ignores all key presses
+BR2_PACKAGE_XKEYBOARD_CONFIG=y
 
 # Remote maintenance (key login only)
 BR2_PACKAGE_DROPBEAR=y

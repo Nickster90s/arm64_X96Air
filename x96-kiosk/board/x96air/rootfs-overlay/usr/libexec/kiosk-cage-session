@@ -1,0 +1,16 @@
+#!/bin/sh
+# Runs inside cage (started by S90kiosk when CURSOR=1): set the screen mode,
+# then start Cog as a Wayland client. Uses SCREEN, URL, COG_ARGS from the
+# environment.
+
+if [ -n "$SCREEN" ]; then
+	out=$(wlr-randr | awk '/^[^ ]/ { print $1; exit }')
+	mode=${SCREEN%Hz}
+	case "$mode" in *@*) mode="${mode}Hz" ;; esac
+	# Exact mode first, then the same size at any refresh rate.
+	wlr-randr --output "$out" --mode "$mode" ||
+		wlr-randr --output "$out" --mode "${mode%@*}" || true
+fi
+
+# shellcheck disable=SC2086
+exec cog -P wl $COG_ARGS "$URL"

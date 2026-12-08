@@ -1,2 +1,2 @@
-FDT=meson-sm1-x96-air.dtb
-APPEND=root=PARTUUID=58393641-02 rootwait ro console=ttyAML0,115200 consoleblank=0 quiet loglevel=3
+FDT=meson-sm1-x96-air-gbit.dtb
+APPEND=root=PARTUUID=58393641-02 rootwait ro console=ttyAML0,115200 consoleblank=0 net.ifnames=0 quiet loglevel=3

@@ -1,5 +1,6 @@
-# Kiosk settings. Edit this file on the SD card (FAT partition X96BOOT),
-# e.g. from Windows or a Mac. Plain KEY=value lines, no spaces around "=".
+# Kiosk settings. Edit this file on the SD card / USB stick (FAT partition
+# X96BOOT), e.g. from Windows or a Mac. Plain KEY=value lines, no spaces
+# around "=".
 
 # The page to show
 URL=https://example.lan/board/YOUR-TOKEN
@@ -7,5 +8,17 @@ URL=https://example.lan/board/YOUR-TOKEN
 # Time server (TLS needs the right time; the box has no clock battery)
 NTP=pool.ntp.org
 
-# Extra options for cog, e.g. COG_ARGS="--platform-params=rotation=1"
+# Highest screen mode (WIDTHxHEIGHT@HZ). Empty = the TV's preferred mode,
+# which on a 4K TV is 3840x2160 at 30 Hz: sluggish.
+SCREEN=1920x1080@60
+
+# CURSOR=1: show a mouse pointer (runs the browser inside the cage
+# compositor). CURSOR=0: no pointer, slightly faster; for a screen without mouse.
+CURSOR=0
+
+# Extra options for cog, e.g. COG_ARGS="--ignore-tls-errors" for a server
+# with a self-signed certificate
 COG_ARGS=""
+
+# DEBUG=1: write logs to the debug/ folder on this partition for 5 minutes
+DEBUG=0

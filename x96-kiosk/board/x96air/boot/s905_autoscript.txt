@@ -7,8 +7,8 @@ if fatload mmc 0 0x1000000 u-boot.ext; then go 0x1000000; fi
 setenv kernel_addr_r 0x08000000
 setenv fdt_addr_r 0x04000000
 setenv env_addr_r 0x04200000
-setenv FDT meson-sm1-x96-air.dtb
-setenv APPEND "root=PARTUUID=58393641-02 rootwait ro console=ttyAML0,115200"
+setenv FDT meson-sm1-x96-air-gbit.dtb
+setenv APPEND "root=PARTUUID=58393641-02 rootwait ro console=ttyAML0,115200 net.ifnames=0"
 setenv devtype mmc
 setenv devnum 0
 if fatload mmc 0 ${env_addr_r} uEnv.txt; then echo "boot from SD"; else usb start; setenv devtype usb; for n in 3 2 1 0; do if fatload usb ${n} ${env_addr_r} uEnv.txt; then setenv devnum ${n}; fi; done; echo "boot from USB ${devnum}"; fi
